@@ -1,133 +1,66 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
-icon: 'star'
+title: "gcc-bison-flex-GNUmakefile: GNU Make for C"
+description: "A drop-in GNU Make framework for building, running, and debugging C projects with optional Lex/Flex scanner and Yacc/Bison parser integration."
 ---
 
-## Setting up
+gcc-bison-flex-GNUmakefile is a GNU Make framework that handles the entire C build pipeline — from automatic source discovery and incremental dependency tracking, to running and debugging your programs with GDB and Valgrind. Drop it into any C project, declare your programs and source directories, and `make all` does the rest.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Introduction" icon="book-open" href="/introduction">
+    Learn what the framework does, what tools it supports, and how it fits into a C project.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Set up the framework and build your first C program in minutes.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Configuration reference" icon="sliders" href="/configuration/variables">
+    Full reference for every variable and option the framework exposes.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Targets reference" icon="terminal" href="/targets/building">
+    All Make targets: building, running, debugging, profiling, and cleaning.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What it does
 
-Everything you need to create world-class documentation.
+The framework plugs into GNU Make and provides a structured, reusable build system for C projects. It handles:
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+- **Source discovery** — finds `.c`, `.y` (Bison/Yacc), and `.l` (Flex/Lex) files automatically
+- **Code generation** — runs Bison to produce `.tab.c`/`.tab.h`, and Flex to produce `.lex.yy.c`
+- **Incremental builds** — tracks header dependencies with `.d` files so only changed files recompile
+- **Multiple output types** — programs (executables), static libraries (`.a`), and shared libraries (`.so`)
+- **Run and debug** — built-in targets for executing programs, GDB debugging, and Valgrind analysis
 
-## Make your content agent ready
+<Steps>
+  <Step title="Copy the framework">
+    Copy the `mkframework/` directory into your project root next to your `GNUmakefile`.
+  </Step>
+  <Step title="Include main.mk">
+    Add `include mkframework/main.mk` (or use the provided `GNUmakefile` template) at the top of your makefile.
+  </Step>
+  <Step title="Declare your programs">
+    Set `BIN_PROGRAMS`, define source files and source directory for each program.
+  </Step>
+  <Step title="Expand MKFWK_FOOTER">
+    Add `$(eval $(value MKFWK_FOOTER))` at the very end of your makefile to activate the framework rules.
+  </Step>
+  <Step title="Build">
+    Run `make all` — the framework builds everything, generating intermediate files as needed.
+  </Step>
+</Steps>
 
-Make your docs work for humans and AI agents alike.
+## Key features
 
-<Columns cols={2}>
-  <Card
-    title="Prompt component"
-    icon="robot"
-    href="/agent-ready/prompt"
-  >
-    Embed shareable AI prompts readers can copy or open in Cursor.
+<CardGroup cols={2}>
+  <Card title="Bison and Flex support" icon="gear" href="/guides/bison-flex-project">
+    Automatically generates C source from `.y` and `.l` grammar files and integrates them into the build.
   </Card>
-  <Card
-    title="Visibility"
-    icon="eye"
-    href="/agent-ready/visibility"
-  >
-    Show different content to humans and agents reading your docs.
+  <Card title="GDB and Valgrind targets" icon="bug" href="/targets/running-and-debugging">
+    Run `make gdb-myprogram` or `make valgrind-memcheck-myprogram` with no extra setup.
   </Card>
-  <Card
-    title="Contextual menu"
-    icon="bolt"
-    href="/agent-ready/contextual"
-  >
-    Give readers one-click access to Claude, ChatGPT, Cursor, and more.
+  <Card title="Automatic dependency tracking" icon="arrows-rotate" href="/concepts/dependency-tracking">
+    Header changes trigger the minimum necessary recompilation via auto-generated `.d` files.
   </Card>
-  <Card
-    title="AI coding tools"
-    icon="wand-magic-sparkles"
-    href="/ai-tools/claude-code"
-  >
-    Set up Claude Code, Cursor, or Windsurf with Mintlify's skill.
+  <Card title="Libraries" icon="box-archive" href="/guides/libraries">
+    Build static (`.a`) and shared (`.so`) libraries alongside your programs in the same makefile.
   </Card>
-</Columns>
-
-## Need inspiration?
-
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+</CardGroup>

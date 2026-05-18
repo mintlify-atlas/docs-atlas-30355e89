@@ -1,0 +1,208 @@
+---
+title: "Installation and system requirements"
+description: "System requirements, startup validation checks, how to obtain the framework, and where to place mkframework/ alongside your GNUmakefile."
+---
+
+The framework is distributed as a directory of plain GNU Make files. There is no package manager, no compiled binary, and no installer — you copy `mkframework/` into your project root and it is ready to use. This page covers what your system needs, what the framework checks on startup, and how to obtain and place the files.
+
+## System requirements
+
+### Required
+
+<Warning>
+GNU Make 3.81 or later is the minimum supported version. The framework uses features — in particular `$(eval ...)`, `$(value ...)`, and canned directives — that are not available in older versions. Run `make --version` to confirm.
+</Warning>
+
+| Component | Minimum version | Notes |
+|---|---|---|
+| **GNU Make** | 3.81 | Must be invoked as `make` or `gmake` |
+| **GCC** (`cc`) | Any recent version | Controlled by the `CC` variable; `clang` also works |
+| **POSIX shell** | `/bin/sh` | Required for `$(shell ...)` calls inside the makefiles |
+| **GNU coreutils** | Any | `cut`, `expr`, `false`, `mkdir`, `mv`, `printf`, `rm`, `rmdir`, `sort`, `test`, `touch`, `tr`, `true`, `uname` |
+| **GNU findutils** | Any | `find` |
+| **awk** | Any POSIX awk | Used in cleaning targets |
+| **sed** | Any POSIX sed | Used in source and flag discovery |
+
+### Optional
+
+These tools are only needed if you use the corresponding features:
+
+| Tool | Purpose | Make targets |
+|---|---|---|
+| **Bison** | Parser generator for `.y` grammar files | `all` (when `.y` sources are present) |
+| **Flex** | Scanner generator for `.l` scanner files | `all` (when `.l` sources are present) |
+| **GDB** | Source-level debugger | `gdb-<program>` |
+| **Valgrind** | Memory and thread analysis | `valgrind-<tool>-<program>` |
+| **ar** | Static library archiver | `all` (when `BIN_LIBRARIES` is set) |
+| **ranlib** | Static library index generator | `all` (when `BIN_LIBRARIES` is set) |
+
+## Startup checks
+
+When `STARTUP_CHECKS` is enabled (it is enabled by default — `STARTUP_CHECKS=X`), the framework validates your environment before attempting any build. These checks run during makefile parsing, so failures appear immediately when you invoke `make`.
+
+The checks are defined in `mkframework/header/core.mk` and cover:
+
+1. **Shell existence** — verifies that the path in `SHELL` (default `/bin/sh`) points to an actual file
+2. **Shell function** — confirms that GNU Make's `$(shell ...)` function executes correctly; on some Windows configurations this can silently fail
+3. **Incompatible flags** — detects `-n` / `--just-print` / `--dry-run` / `--recon`, which disable `$(shell ...)` and would silently break source discovery
+4. **GNU coreutils** — checks that each command in `MKFWK_COREUTILS_CORE_COMMANDS` resolves via `command -v`
+5. **GNU findutils** — checks that `find` resolves via `command -v`
+6. **Standalone utilities** — checks that `awk` and `sed` resolve via `command -v`
+
+<Note>
+Startup checks add a small overhead on every Make invocation because they use `$(shell ...)` calls during parsing. If you are running Make in a tight CI loop and your environment is known-good, you can disable them by passing `STARTUP_CHECKS=` on the command line or setting it empty in your makefile before the footer expansion.
+</Note>
+
+To disable startup checks:
+
+```bash
+make all STARTUP_CHECKS=
+```
+
+## Obtaining the framework
+
+<Tabs>
+  <Tab title="Clone from GitHub">
+    Clone the full repository and copy the `mkframework/` directory into your project:
+
+    ```bash
+    git clone https://github.com/fernandodanielmaqueda/gcc-bison-flex-GNUmakefile.git
+    cp -r gcc-bison-flex-GNUmakefile/mkframework/ your-project/
+    ```
+
+    You can also add the repository as a Git submodule if you want to track upstream changes:
+
+    ```bash
+    cd your-project
+    git submodule add https://github.com/fernandodanielmaqueda/gcc-bison-flex-GNUmakefile.git vendor/gcc-bison-flex-GNUmakefile
+    ln -s vendor/gcc-bison-flex-GNUmakefile/mkframework mkframework
+    ```
+  </Tab>
+  <Tab title="Download archive">
+    Download a ZIP or tarball of the repository from GitHub and extract the `mkframework/` directory:
+
+    ```bash
+    # Example using curl and tar (adjust the tag or branch as needed)
+    curl -L https://github.com/fernandodanielmaqueda/gcc-bison-flex-GNUmakefile/archive/refs/heads/main.tar.gz \
+      | tar -xz --strip-components=1 gcc-bison-flex-GNUmakefile-main/mkframework
+    ```
+
+    This places `mkframework/` directly in your current directory.
+  </Tab>
+</Tabs>
+
+## Framework directory layout
+
+After copying, `mkframework/` contains the following files:
+
+```
+mkframework/
+├── main.mk               ← entry point; include this from your GNUmakefile
+├── header/
+│   ├── chars.mk          ← character and whitespace definitions
+│   ├── core.mk           ← startup checks and core command definitions
+│   └── sysconfig.mk      ← OS detection and EXEEXT handling
+├── footer/
+│   ├── base.mk           ← directory creation and base rules
+│   ├── central.mk        ← per-program and per-library rule generation
+│   ├── cleaning.mk       ← clean, mostlyclean, distclean, maintainer-clean, cleandirs
+│   ├── executing.mk      ← run-<program>, gdb-<program>, valgrind-*-<program>
+│   ├── making.mk         ← all, must-make, and related targets
+│   └── void.mk           ← fallback rules for undefined targets
+└── lang/
+    ├── en_US/            ← English message strings
+    │   ├── unskippable.mk
+    │   ├── verbose.mk
+    │   ├── must_make.mk
+    │   ├── startup_checks.mk
+    │   └── runtime_checks.mk
+    └── es_AR/            ← Spanish (Argentina) message strings
+        └── (same files)
+```
+
+The language directory (`lang/`) contains message string makefiles. The active locale is controlled by `MKFWK_CODE_DIR` (default `en_US/`). You can switch to Spanish messages by setting `MKFWK_CODE_DIR=es_AR/` before the framework is included.
+
+## Where to place `mkframework/`
+
+Place `mkframework/` in the same directory as your `GNUmakefile` (your project root). The default include path in `main.mk` is:
+
+```makefile
+$(if $(MKFWK_MAIN_MAKEFILE),$(eval include $(MKFWK_MAIN_MAKEFILE)),$(eval include mkframework/main.mk))
+```
+
+If you need to store the framework elsewhere, set `MKFWK_MAIN_MAKEFILE` to the actual path on the command line or in an environment variable:
+
+```bash
+make all MKFWK_MAIN_MAKEFILE=/opt/shared/mkframework/main.mk
+```
+
+<Warning>
+Do not rename `main.mk` or move individual files within `mkframework/` without updating the corresponding path variables. The internal includes between header and footer files use paths relative to `main.mk`'s location.
+</Warning>
+
+## What gets created in your project
+
+The first `make all` invocation creates these directories alongside your source files:
+
+| Directory | Variable | Cleaned by |
+|---|---|---|
+| `bin/` | `BINDIR` | `cleandirs` |
+| `obj/` | `OBJDIR` | `cleandirs` |
+| `.deps/` | `DEPDIR` | `cleandeps`, then `cleandirs` |
+
+These directories are never created by the framework during makefile parsing — only when a build target actually runs. The cleaning targets remove files progressively:
+
+- `cleandeps` — removes `.d` dependency files
+- `mostlyclean` — removes programs and `.o`/`.s`/`.i` intermediate files
+- `clean` — also removes library files (`.a`, `.so`)
+- `distclean` / `realclean` / `clobber` — available for project-specific extensions
+- `maintainer-clean` — also removes Bison- and Flex-generated C files
+- `cleandirs` — removes the `bin/`, `obj/`, and `.deps/` directories themselves
+
+## Windows note
+
+<Tabs>
+  <Tab title="Unix-like systems">
+    On Linux, macOS, and other POSIX systems, no extra configuration is needed. The `EXEEXT` variable is empty and programs are placed in `bin/` without a file extension.
+
+    ```bash
+    make all
+    # produces: bin/myprogram
+    ```
+  </Tab>
+  <Tab title="Windows">
+    When the `OS` environment variable equals `Windows_NT` (which Windows sets by default), the framework automatically sets:
+
+    ```makefile
+    EXEEXT=.exe
+    ```
+
+    All program targets and `run-<program>` invocations use this extension automatically.
+
+    ```bash
+    make all
+    # produces: bin/myprogram.exe
+    ```
+
+    <Note>
+    You must run Make inside a POSIX-compatible environment such as MSYS2, Cygwin, or Git Bash. Native `cmd.exe` or PowerShell are not supported because the framework relies on `/bin/sh` and standard POSIX utilities.
+    </Note>
+  </Tab>
+</Tabs>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Build your first program with the framework end to end.
+  </Card>
+  <Card title="Framework structure" icon="folder-tree" href="/concepts/framework-structure">
+    Detailed walkthrough of the header/footer architecture.
+  </Card>
+  <Card title="Configuration variables" icon="sliders" href="/configuration/variables">
+    Full reference for all variables you can set to control the build.
+  </Card>
+  <Card title="C-only project guide" icon="c" href="/guides/c-only-project">
+    Step-by-step guide for a plain C project with no grammar files.
+  </Card>
+</CardGroup>

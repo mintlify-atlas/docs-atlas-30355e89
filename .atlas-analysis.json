@@ -1,0 +1,100 @@
+{
+  "projectType": "framework",
+  "projectName": "gcc-bison-flex-GNUmakefile",
+  "projectDescription": "A GNU Make framework for building, executing, and debugging C language projects, including those using Lex/Flex and Yacc/Bison for scanner and parser code generation.",
+  "theme": "aspen",
+  "primaryColor": "#94cb04",
+  "lightColor": "#545454",
+  "darkColor": null,
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "installation"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/framework-structure",
+              "concepts/build-pipeline",
+              "concepts/dependency-tracking"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/variables",
+              "configuration/compiler-options",
+              "configuration/programs-and-libraries"
+            ]
+          },
+          {
+            "group": "Using the Framework",
+            "pages": [
+              "guides/c-only-project",
+              "guides/bison-flex-project",
+              "guides/libraries",
+              "guides/multi-program"
+            ]
+          },
+          {
+            "group": "Targets Reference",
+            "pages": [
+              "targets/building",
+              "targets/running-and-debugging",
+              "targets/cleaning"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Automatic source discovery for .c, .y (Yacc/Bison), and .l (Lex/Flex) files",
+    "Automatic dependency tracking with .d files to enable incremental builds",
+    "Support for programs, static libraries (.a), and shared libraries (.so)",
+    "Integrated GDB debugging targets (gdb-<program>)",
+    "Integrated Valgrind analysis targets with memcheck and helgrind support",
+    "Per-source and per-binary compiler flag overrides (CPPFLAGS, CFLAGS, LDFLAGS, etc.)",
+    "Cross-platform support with Windows .exe extension detection",
+    "Optional intermediate file generation: preprocessed (.i), assembly (.s), object (.o)",
+    "Locale/language-specific message support (en_US and es_AR)",
+    "Startup and runtime checks for required tools"
+  ],
+  "publicApiSurface": [
+    "make all — build all programs, libraries, and intermediate files",
+    "make run-<program> — run a built program with optional arguments",
+    "make gdb-<program> — debug a program with GDB",
+    "make valgrind-<tool>-<program> — profile/analyze with Valgrind (none, memcheck, helgrind)",
+    "make cleandeps — remove dependency tracking files",
+    "make mostlyclean — remove programs and compilation output",
+    "make clean — remove all build artifacts including libraries",
+    "make distclean — extended clean (user-defined)",
+    "make maintainer-clean — also removes Bison/Flex generated C files",
+    "make cleandirs — remove all output directories",
+    "BIN_PROGRAMS — variable: space-separated list of program basenames to build",
+    "BIN_LIBRARIES — variable: space-separated list of static library names to build",
+    "BIN_SOLIBRARIES — variable: space-separated list of shared library names to build",
+    "<program>_SOURCES — variable: source files (.c, .y, .l) for a program",
+    "<program>_LDADD — variable: linking order for a program",
+    "<program>_ARGS — variable: arguments passed when running the program",
+    "<program>_CWD — variable: working directory for running the program",
+    "<program>_SRCDIR — variable: directory to search for source files",
+    "MKFWK_FOOTER — canned directive to be expanded at the end of user makefiles",
+    "CC, YACC, LEX, AR, GDB, VALGRIND — tool path variables",
+    "CPPFLAGS, CFLAGS, YFLAGS, LFLAGS, LDFLAGS, LDLIBS — global compiler flags",
+    "CC_DEBUG, YACC_DEBUG, LEX_DEBUG — debug mode options",
+    "CC_WARNINGS, YACC_WARNINGS, LEX_WARNINGS — warning options",
+    "MUST_MAKE — option to preview targets that would be rebuilt",
+    "VERBOSE — option to enable verbose output",
+    "STARTUP_CHECKS, RUNTIME_CHECKS — option to enable/disable validation checks",
+    "BINDIR, OBJDIR, DEPDIR — output directory configuration"
+  ]
+}

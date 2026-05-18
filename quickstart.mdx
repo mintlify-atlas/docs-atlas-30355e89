@@ -1,81 +1,214 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
-icon: 'rocket'
+title: "Quickstart: build a C program in five steps"
+description: "Copy the framework directory, write a minimal GNUmakefile, create a C source file, and run make all to produce a working executable in five steps."
 ---
 
-## Get started in three steps
+This guide walks you through the shortest path to a working build: one C source file, one makefile, and the framework. By the end you will have compiled a program into `bin/` and run it through Make — with automatic dependency tracking enabled from the start.
 
-Get your documentation site running locally and make your first customization.
+## Prerequisites
 
-### Step 1: Set up your local environment
+Before you begin, make sure the following tools are available on your system:
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+- **GNU Make 3.81 or later** — run `make --version` to check
+- **GCC** — run `gcc --version` to check (or set `CC` to an alternative C compiler)
+- **A POSIX shell at `/bin/sh`** — required by the framework's startup checks
 
-### Step 2: Deploy your changes
+Optional tools (needed only for specific features):
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
-
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
+- **Bison** — for `.y` grammar files (`bison --version`)
+- **Flex** — for `.l` scanner files (`flex --version`)
+- **GDB** — for `make gdb-<program>` targets
+- **Valgrind** — for `make valgrind-*` targets
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+On Windows, use MSYS2, Cygwin, or Git Bash to get a POSIX shell and GNU Make. The framework detects `OS=Windows_NT` and automatically appends `.exe` to program names.
 </Note>
+
+## Steps
+
+<Steps>
+  <Step title="Obtain the framework">
+    Clone the repository or download the `mkframework/` directory and place it in your project root.
+
+    ```bash
+    git clone https://github.com/fernandodanielmaqueda/gcc-bison-flex-GNUmakefile.git
+    cp -r gcc-bison-flex-GNUmakefile/mkframework/ your-project/
+    ```
+
+    After copying, your project layout should look like this:
+
+    ```
+    your-project/
+    ├── mkframework/
+    │   ├── main.mk
+    │   ├── header/
+    │   ├── footer/
+    │   └── lang/
+    └── (your files will go here)
+    ```
+
+    <Tip>
+    You only need the `mkframework/` directory. The example `GNUmakefile` in the repository root is a template you can adapt — you do not need to copy it as-is.
+    </Tip>
+  </Step>
+
+  <Step title="Create your GNUmakefile">
+    Create a `GNUmakefile` in your project root. The structure below is the canonical template derived from the reference implementation:
+
+    ```makefile
+    # Include the framework's main.mk — falls back to mkframework/main.mk if
+    # MKFWK_MAIN_MAKEFILE is not set from the command line
+    $(if $(MKFWK_MAIN_MAKEFILE),$(eval include $(MKFWK_MAIN_MAKEFILE)),$(eval include mkframework/main.mk))
+
+    # Prevent GNU Make from trying to remake this file
+    .PHONY: $(MKFWK_LAST_INCLUDING_DIR)GNUmakefile
+
+    # --- Declare your program ---
+
+    # Short name used as a handle for all per-program variables
+    program1 := myprogram
+
+    # Register the program with the framework
+    BIN_PROGRAMS += $(program1)
+
+    # Arguments passed when running: make run-myprogram
+    $(program1)_ARGS :=
+    # Working directory used when running the program (empty = current directory)
+    $(program1)_CWD  := $(BINDIR)
+
+    # Directory to search for source files
+    $(program1)_SRCDIR := src/
+    $(call mkfwk_make_check_set_directory_existence,$(program1)_SRCDIR)
+
+    # Auto-discover .c, .y, and .l files under SRCDIR
+    $(program1)_FIND_SOURCES := $(shell $(FIND) \
+        $(if $($(program1)_SRCDIR),'$($(program1)_SRCDIR)',.) \
+        -type f \( \( -name '*.c' ! -name '*.tab.c' ! -name '*.lex.yy.c' \) \
+                  -o \( -name '*.y' -o -name '*.l' \) \) -print \
+        | $(SED) -e 's?^\./??' ;)
+    $(program1)_SOURCES := $($(program1)_FIND_SOURCES)
+    $(program1)_LDADD   := $($(program1)_SOURCES)
+
+    # Per-program compiler flags (append to global flags defined in main.mk)
+    $(program1)_CPPFLAGS =
+    $(program1)_CFLAGS   =
+    $(program1)_ASFLAGS  =
+    $(program1)_LDFLAGS  =
+
+    # Header search directory (defaults to SRCDIR)
+    $(program1)_INCLUDEDIR := $($(program1)_SRCDIR)
+    $(call mkfwk_make_check_set_directory_existence,$(program1)_INCLUDEDIR)
+    $(program1)_FIND_-I_FLAGS := \
+        $(sort $(shell $(FIND) $(if $($(program1)_SRCDIR),'$($(program1)_INCLUDEDIR)',.) \
+            -type f -name '*.h' -print \
+            | $(SED) -e 's?^\./??' -e 's?[^/]*$$??' -e 's?/$$??' \
+                     -e "s?^?-I'?" -e "s?\$$?'?" -e "s?^-I''\$$?-I'.'?" ;))
+    $(program1)_CPPFLAGS += $($(program1)_FIND_-I_FLAGS)
+
+    # Library search directory
+    $(program1)_LIBDIR := $($(program1)_SRCDIR)
+    $(call mkfwk_make_check_set_directory_existence,$(program1)_LIBDIR)
+    $(program1)_FIND_-L_FLAGS := \
+        $(sort $(shell $(FIND) $(if $($(program1)_SRCDIR),'$($(program1)_LIBDIR)',.) \
+            -type f \( -name 'lib*.a' -o -name 'lib*.so' \) -print \
+            | $(SED) -e 's?^\./??' -e 's?[^/]*$$??' -e 's?/$$??' \
+                     -e "s?^?-L'?" -e "s?\$$?'?" -e "s?^-L''\$$?-L'.'?" ;))
+    $(program1)_LDFLAGS += $($(program1)_FIND_-L_FLAGS)
+
+    # --- Required: activate all framework build rules ---
+    $(eval $(value MKFWK_FOOTER))
+    ```
+
+    <Warning>
+    The `$(eval $(value MKFWK_FOOTER))` line at the end is **required**. Without it the framework never registers any build targets and `make all` will report that there is nothing to do.
+    </Warning>
+  </Step>
+
+  <Step title="Create your source file">
+    Create the `src/` directory and a simple C file:
+
+    ```bash
+    mkdir src
+    ```
+
+    ```c
+    /* src/hello.c */
+    #include <stdio.h>
+
+    int main(void) {
+        printf("Hello, world!\n");
+        return 0;
+    }
+    ```
+
+    The framework discovers `hello.c` automatically via the `$(FIND)` call in your makefile — you do not need to list it by name.
+  </Step>
+
+  <Step title="Build with make all">
+    Run the build from your project root:
+
+    ```bash
+    make all
+    ```
+
+    The framework will:
+
+    1. Create `bin/`, `obj/`, and `.deps/` directories
+    2. Compile `src/hello.c` → `obj/src/hello.o` (with debug info and warnings enabled by default)
+    3. Generate `obj/src/hello.d` for incremental dependency tracking
+    4. Link `obj/src/hello.o` → `bin/myprogram` (or `bin/myprogram.exe` on Windows)
+
+    Expected output (with `VERBOSE=X`, which is the default):
+
+    ```
+    #####( [all] ... )#####
+
+    mkdir -p 'bin/' 'obj/src/' '.deps/src/'
+    gcc ... -c -o 'obj/src/hello.o' 'src/hello.c'
+    gcc ... -o 'bin/myprogram' 'obj/src/hello.o' -lm
+
+    #####( Finished )#####
+    ```
+
+    <Note>
+    If Make reports `make: Nothing to be done for 'all'`, verify that `$(eval $(value MKFWK_FOOTER))` is the last line in your `GNUmakefile` and that `src/hello.c` exists.
+    </Note>
+  </Step>
+
+  <Step title="Run the program">
+    Use the built-in `run-<program>` target to execute the compiled program:
+
+    ```bash
+    make run-myprogram
+    ```
+
+    The framework changes to the directory specified in `$(program1)_CWD` (set to `$(BINDIR)`, i.e. `bin/`) and runs the program from there. Expected output:
+
+    ```
+    Hello, world!
+    ```
+
+    To pass arguments, set `myprogram_ARGS` in your makefile or override from the command line:
+
+    ```bash
+    make run-myprogram myprogram_ARGS="--verbose"
+    ```
+  </Step>
+</Steps>
+
+## What to do next
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/installation">
+    Full system requirements, startup checks, and how to obtain the framework.
+  </Card>
+  <Card title="Configuration variables" icon="sliders" href="/configuration/variables">
+    All variables you can set globally or per-program to control the build.
+  </Card>
+  <Card title="Bison and Flex project" icon="code-branch" href="/guides/bison-flex-project">
+    Add grammar and scanner files to your project.
+  </Card>
+  <Card title="Building targets" icon="hammer" href="/targets/building">
+    All `make` targets for building, cleaning, and more.
+  </Card>
+</CardGroup>

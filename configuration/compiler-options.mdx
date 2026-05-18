@@ -1,0 +1,245 @@
+---
+title: "Compiler flags, tool paths, and linker settings"
+description: "Configure tool pathnames, global and per-source-type compiler flags, linker options, Valgrind settings, and archive tool flags for your build."
+---
+
+The framework separates compiler configuration into several layers: the tool pathnames themselves, global flags that apply to every invocation, per-source-type flags applied only when compiling a specific kind of source (plain `.c`, Bison-generated, or Flex-generated), and linker flags. All of these variables are defined in `main.mk` and can be overridden in your `GNUmakefile` before the `$(eval $(value MKFWK_FOOTER))` call, or from the command line.
+
+## Tool pathnames
+
+By default the framework uses the conventional names for each tool. Override any of these to point at a specific installation path.
+
+| Variable | Default | Description |
+|---|---|---|
+| `CC` | `gcc` | C compiler |
+| `YACC` | `bison` | Parser generator |
+| `LEX` | `flex` | Scanner generator |
+| `AR` | `ar` | Static archive maintainer |
+| `RANLIB` | `ranlib` | Archive index generator |
+| `GDB` | `gdb` | Debugger |
+| `VALGRIND` | `valgrind` | Dynamic analysis tool |
+
+Each tool also has a corresponding version flag variable used by the framework to print version information when `VERBOSE` is enabled:
+
+| Variable | Default |
+|---|---|
+| `CC_VERSION_FLAG` | `--version` |
+| `YACC_VERSION_FLAG` | `--version` |
+| `LEX_VERSION_FLAG` | `--version` |
+| `AR_VERSION_FLAG` | `-V` |
+| `RANLIB_VERSION_FLAG` | `--version` |
+| `GDB_VERSION_FLAG` | `--version` |
+| `VALGRIND_VERSION_FLAG` | `--version` |
+
+```makefile
+# Use Clang instead of GCC and a specific Bison install
+CC=clang
+YACC=/usr/local/bin/bison
+```
+
+## Global compiler flags
+
+These variables apply to all sources of their respective tool.
+
+<AccordionGroup>
+  <Accordion title="CPPFLAGS — global preprocessing flags">
+    **Default:** empty (before option processing)
+
+    Flags passed to CC during the preprocessing phase for every source type. The `CC_DEBUG` option appends either `-DDEBUG=1` (when enabled) or `-DDEBUG=0` (when disabled) to this variable automatically.
+
+    ```makefile
+    # Add an extra include directory globally
+    CPPFLAGS=-I'third_party/include'
+    ```
+
+    After option processing the effective value is one of:
+
+    ```
+    -DDEBUG=1   # CC_DEBUG=X (default)
+    -DDEBUG=0   # CC_DEBUG=
+    ```
+  </Accordion>
+
+  <Accordion title="CFLAGS — global C compiler flags">
+    **Default (before option processing):** `-fdiagnostics-color=always -std=c17 -O0`
+
+    After applying the `CC_WARNINGS` and `CC_DEBUG` options, the effective default becomes:
+
+    ```
+    -fdiagnostics-color=always -std=c17 -O0 -Wall -Wpedantic -g3
+    ```
+
+    To add your own flags without losing the defaults, use `+=`:
+
+    ```makefile
+    # Add optimisation and a target-architecture flag
+    CFLAGS+=-O2 -march=native
+    ```
+
+    To replace the defaults entirely, use `:=` or simple assignment:
+
+    ```makefile
+    # Fully custom flag set (drops -std=c17 etc.)
+    CFLAGS=-fdiagnostics-color=always -std=c11 -O3 -march=native
+    ```
+  </Accordion>
+
+  <Accordion title="YFLAGS — Bison flags">
+    **Default (before option processing):** `--report=state --report=itemset --report=lookahead`
+
+    These flags instruct Bison to emit detailed parser reports. After applying options:
+
+    - `YACC_WARNINGS=X` (default) appends `-Wall`
+    - `YACC_DEBUG=X` appends `-t` (enable Bison parser tracing)
+
+    ```makefile
+    # Add Bison verbose output in addition to the defaults
+    YFLAGS+=--verbose
+    ```
+  </Accordion>
+
+  <Accordion title="LFLAGS — Flex flags">
+    **Default:** empty
+
+    Flags passed directly to Flex. After option processing:
+
+    - `LEX_DEBUG=X` appends `-d` (enable Flex debug output at runtime)
+
+    ```makefile
+    LFLAGS+=--header-file=src/scanner.h
+    ```
+  </Accordion>
+
+  <Accordion title="ASFLAGS — global assembly flags">
+    **Default:** empty
+
+    Flags passed to CC during the assembling phase for every source type.
+
+    ```makefile
+    ASFLAGS+=-Wa,-ahlms=listing.lst
+    ```
+  </Accordion>
+
+  <Accordion title="LDFLAGS — linker flags">
+    **Default:** empty
+
+    Flags passed to CC during the linking phase (for `-L` paths and other linker options). Per-binary `-L` flags discovered from `$(binary)_LIBDIR` are appended to the per-binary `$(binary)_LDFLAGS`, not here.
+
+    ```makefile
+    LDFLAGS+=-L'/opt/custom/lib'
+    ```
+  </Accordion>
+
+  <Accordion title="LDLIBS — libraries to link">
+    **Default:** `-lm`
+
+    Library flags (`-l`) appended at link time. `-ly` and `-lfl` are added automatically by the framework whenever `.y` or `.l` source files are present in any declared binary, so you do not need to add them manually.
+
+    ```makefile
+    # Add pthread and a custom library
+    LDLIBS+=-lpthread -lcustomlib
+    ```
+
+    <Note>
+      If the linker cannot find `liby.a` or `libfl.a`, add the directory containing them to `LDFLAGS` with `-L'dir'`.
+    </Note>
+  </Accordion>
+</AccordionGroup>
+
+## Per-source-type flags
+
+These variables let you pass flags to CC only when compiling a specific category of source file, without affecting others. They are layered on top of the corresponding global flags.
+
+<AccordionGroup>
+  <Accordion title="CC_CPPFLAGS / CC_CFLAGS / CC_ASFLAGS — plain .c files only">
+    **Defaults:** all empty
+
+    Applied exclusively when compiling hand-written `.c` source files (files that are not Bison-generated `*.tab.c` or Flex-generated `*.lex.yy.c`).
+
+    ```makefile
+    # Suppress a specific warning only for hand-written sources
+    CC_CFLAGS+=-Wno-unused-parameter
+    ```
+  </Accordion>
+
+  <Accordion title="YACC_CPPFLAGS / YACC_CFLAGS / YACC_ASFLAGS — Bison-generated files only">
+    **Defaults:** empty (before option processing for `YACC_CPPFLAGS`)
+
+    Applied exclusively when compiling Bison-generated `*.tab.c` files. `YACC_CPPFLAGS` is always augmented automatically:
+
+    - `YACC_DEBUG=X` → appends `-DYYDEBUG=1`
+    - `YACC_DEBUG=` (default) → appends `-DYYDEBUG=0`
+
+    This ensures `YYDEBUG` is always explicitly defined so Bison's runtime debugging facilities are either fully compiled in or fully compiled out.
+
+    ```makefile
+    # Suppress implicit-fallthrough warnings in generated parser code
+    YACC_CFLAGS+=-Wno-implicit-fallthrough
+    ```
+  </Accordion>
+
+  <Accordion title="LEX_CPPFLAGS / LEX_CFLAGS / LEX_ASFLAGS — Flex-generated files only">
+    **Defaults:** all empty
+
+    Applied exclusively when compiling Flex-generated `*.lex.yy.c` files.
+
+    ```makefile
+    # Suppress warnings common in generated scanner code
+    LEX_CFLAGS+=-Wno-unused-function -Wno-sign-compare
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Valgrind configuration
+
+<AccordionGroup>
+  <Accordion title="VALGRIND_FLAGS — global Valgrind options">
+    **Default:** `--verbose`
+
+    Flags passed to every `valgrind-*` target invocation before tool-specific flags.
+
+    ```makefile
+    VALGRIND_FLAGS=--verbose --log-file=valgrind.log
+    ```
+  </Accordion>
+
+  <Accordion title="VALGRIND_TOOLS — which Valgrind tools get targets">
+    **Default:** `none memcheck helgrind`
+
+    A space-separated list of Valgrind tool names. The framework generates a `valgrind-<tool>-<program>` target for each combination of tool and program. `none` means run Valgrind with no `--tool` flag (uses its default, `memcheck`).
+
+    ```makefile
+    # Add callgrind profiling targets
+    VALGRIND_TOOLS=none memcheck helgrind callgrind
+    ```
+  </Accordion>
+
+  <Accordion title="Per-tool flag variables">
+    **Defaults shown below**
+
+    | Variable | Default value |
+    |---|---|
+    | `VALGRIND_NONE_FLAGS` | *(empty)* |
+    | `VALGRIND_MEMCHECK_FLAGS` | `--leak-check=full --track-origins=yes` |
+    | `VALGRIND_HELGRIND_FLAGS` | *(empty)* |
+
+    For any tool added to `VALGRIND_TOOLS`, define a corresponding `VALGRIND_<TOOL>_FLAGS` variable. The tool name is uppercased.
+
+    ```makefile
+    VALGRIND_CALLGRIND_FLAGS=--callgrind-out-file=callgrind.out.%p
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Archive tool flags
+
+| Variable | Default | Description |
+|---|---|---|
+| `ARFLAGS` | `-r -v` | Flags passed to `ar` when creating or updating static libraries |
+
+The `-r` flag inserts/replaces members and `-v` produces verbose output. `RANLIB` is invoked after `ar` when it is available (the framework treats it as a dispensable command and gracefully skips it when absent).
+
+```makefile
+# Use deterministic mode for reproducible archives
+ARFLAGS=-r -v -D
+```

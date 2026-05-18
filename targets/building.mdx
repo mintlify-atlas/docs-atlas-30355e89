@@ -1,0 +1,194 @@
+---
+title: "Building: all target and pattern rules"
+description: "Reference for the all target and every pattern rule the framework generates for C, Yacc, and Flex source files, with MUST_MAKE and VERBOSE options."
+---
+
+The framework exposes a single entry point for building your entire project — the `all` target — along with a rich set of pattern rules that automatically handle every step from source file to linked binary. Understanding what each target produces, and when, helps you rebuild only what you need.
+
+## The `all` target
+
+`all` is the default goal (set via `.DEFAULT_GOAL:=all` in `main.mk`). Running `make` with no arguments is equivalent to `make all`.
+
+```bash
+make all
+```
+
+The exact behavior depends on whether `REGENERATE_INTERMEDIATES` is enabled.
+
+<AccordionGroup>
+  <Accordion title="With REGENERATE_INTERMEDIATES enabled (default)">
+    When `REGENERATE_INTERMEDIATES` is set (it is set to `X` by default), `all` explicitly depends on both the final binaries **and** every intermediate file the framework knows about:
+
+    - Programs: `bin/<name>`
+    - Static libraries: `bin/lib<name>.a`
+    - Shared libraries: `bin/lib<name>.so`
+    - Object files: `obj/*.o`, `obj/*.tab.o`, `obj/*.lex.yy.o`
+    - Yacc-generated C files: `obj/*.tab.c`, `obj/*.tab.h`, `obj/*.output`
+    - Flex-generated C files: `obj/*.lex.yy.c`
+    - Preprocessed files (when enabled): `obj/*.i`, `obj/*.tab.i`, `obj/*.lex.yy.i`
+    - Assembly files (when enabled): `obj/*.s`, `obj/*.tab.s`, `obj/*.lex.yy.s`
+
+    If any intermediate file was deleted, Make will regenerate it. This is the recommended mode for active development.
+
+    <Note>
+      `REGENERATE_INTERMEDIATES=X` is the default. You do not need to pass it explicitly unless you previously disabled it.
+    </Note>
+  </Accordion>
+  <Accordion title="With REGENERATE_INTERMEDIATES disabled">
+    When `REGENERATE_INTERMEDIATES` is empty, `all` depends only on the final programs and libraries. The intermediate files are registered with `.SECONDARY`, which means:
+
+    - Make will **not** automatically delete them (they are kept on disk).
+    - Make will **not** rebuild them if they are removed — it treats them as up-to-date once they exist.
+
+    This trades strict correctness for faster iteration: you can manually delete an intermediate file without triggering a full rebuild of everything downstream.
+
+    To disable:
+
+    ```bash
+    make REGENERATE_INTERMEDIATES=
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Pattern rules for each source type
+
+The framework registers pattern rules in `making.mk` that cover every compilation stage. Target directories (`bin/`, `obj/`, `.deps/`) are created automatically as order-only prerequisites, so you never have to create them manually.
+
+<AccordionGroup>
+  <Accordion title="Object files (*.o)">
+    Object files are produced by the assembling phase. Three separate pattern rules handle each source origin:
+
+    | Pattern | Source |
+    |---|---|
+    | `obj/%.o` | `.c` source files |
+    | `obj/%.tab.o` | Yacc `.y` source files (via generated `obj/%.tab.c`) |
+    | `obj/%.lex.yy.o` | Flex `.l` source files (via generated `obj/%.lex.yy.c`) |
+
+    Object file generation requires `GENERATE_ASSEMBLING_OUTPUT=X` (the default). When this option is enabled, the assembling-phase rule invokes CC with `-c`.
+
+    ```bash
+    # Build everything including all .o files
+    make all
+    ```
+  </Accordion>
+  <Accordion title="Assembly files (*.s)">
+    Assembly files are generated during the compilation phase and are only produced when `GENERATE_COMPILING_OUTPUT` is set.
+
+    | Pattern | Source |
+    |---|---|
+    | `obj/%.s` | `.c` source files |
+    | `obj/%.tab.s` | Yacc `.y` source files |
+    | `obj/%.lex.yy.s` | Flex `.l` source files |
+
+    CC is invoked with `-S` to stop after the compilation phase and emit assembly output.
+
+    ```bash
+    make GENERATE_COMPILING_OUTPUT=X all
+    ```
+  </Accordion>
+  <Accordion title="Preprocessed files (*.i)">
+    Preprocessed files are generated during the preprocessing phase and are only produced when `GENERATE_PREPROCESSING_OUTPUT` is set.
+
+    | Pattern | Source |
+    |---|---|
+    | `obj/%.i` | `.c` source files |
+    | `obj/%.tab.i` | Yacc `.y` source files |
+    | `obj/%.lex.yy.i` | Flex `.l` source files |
+
+    CC is invoked with `-E` to stop after preprocessing and emit the expanded source.
+
+    ```bash
+    make GENERATE_PREPROCESSING_OUTPUT=X all
+    ```
+  </Accordion>
+  <Accordion title="Yacc-generated files (*.tab.c, *.tab.h, *.output)">
+    For every `.y` source file, the framework generates three files in one rule invocation using YACC (Bison by default):
+
+    | Output | Description |
+    |---|---|
+    | `obj/%.tab.c` | Parser implementation |
+    | `obj/%.tab.h` | Token definitions header |
+    | `obj/%.output` | Human-readable parser report |
+
+    YACC is always invoked with `-d` (emit header) and `-v` (emit report), plus the flags from `YFLAGS`. The default `YFLAGS` are:
+
+    ```makefile
+    YFLAGS=--report=state --report=itemset --report=lookahead
+    ```
+
+    These flags cause Bison to write a detailed report of parser states, itemsets, and lookahead sets to `obj/%.output` — essential reading when debugging shift/reduce or reduce/reduce conflicts.
+
+    <Note>
+      The `-Wall` flag is also added to `YFLAGS` when `YACC_WARNINGS=X` (the default), enabling all Bison diagnostics.
+    </Note>
+  </Accordion>
+  <Accordion title="Flex-generated files (*.lex.yy.c)">
+    For every `.l` source file, the framework generates a scanner implementation:
+
+    | Output | Description |
+    |---|---|
+    | `obj/%.lex.yy.c` | Scanner implementation |
+
+    LEX (Flex by default) is invoked with flags from `LFLAGS` and any per-file `$(<file>_LFLAGS)`. The generated file is then compiled like any other `.c` file.
+  </Accordion>
+  <Accordion title="Dependency files (*.d, *.d.timestamp)">
+    Automatic dependency tracking files are maintained under `.deps/`:
+
+    | Pattern | Source |
+    |---|---|
+    | `.deps/%.d` | `.c` source files |
+    | `.deps/%.tab.d` | Yacc `.y` source files |
+    | `.deps/%.lex.yy.d` | Flex `.l` source files |
+
+    Each `.d` file contains a Make rule listing all headers that the corresponding source depends on. A `.d.timestamp` file is touched after each successful update. When `INCLUDE_DEPS=X` (the default), these files are `sinclude`d so that header changes automatically trigger recompilation.
+
+    <Note>
+      Dependency files are regenerated using CC with `-MM -MF`. Intermediate `.d.tmp.1` and `.d.tmp.2` files are used atomically during generation and are cleaned up by `make cleandeps`.
+    </Note>
+  </Accordion>
+</AccordionGroup>
+
+## Directory creation
+
+Every pattern rule lists its output directory as an order-only prerequisite (via `| $(call mkfwk_dirname, $@)`). The framework registers explicit rules for each directory in `TARGET_DIRS` (`bin/`, `obj/`, `.deps/`). You never need to create these manually — Make creates them on demand before running any recipe that writes into them.
+
+If a file already exists at a path that conflicts with a directory name, the framework automatically renames it to resolve the conflict before creating the directory.
+
+## MUST_MAKE option
+
+`MUST_MAKE` is a dry-run mode for build targets. When set to any non-empty value, Make **prints what would be rebuilt** (the target name and its out-of-date prerequisites) instead of actually running any recipes.
+
+```bash
+# See what would be rebuilt
+make MUST_MAKE=X
+
+# Same effect — all is the default goal
+make MUST_MAKE=X all
+```
+
+The output for each target that would be rebuilt looks like:
+
+```
+  * [target "bin/myprogram"]. Prerequisites newer than target: obj/main.o
+```
+
+This is useful for understanding why Make considers a target out of date without committing to a full rebuild.
+
+<Note>
+  `MUST_MAKE` works with **all** targets in the framework — build targets, cleaning targets, and execution targets alike.
+</Note>
+
+## VERBOSE option
+
+When `VERBOSE=X` (the default), each recipe prints structured progress messages showing:
+
+- Which tool is being invoked (CC, YACC, LEX, AR, RANLIB)
+- The absolute pathname of the file being produced
+- The version of each tool (pathname and `--version` output) on first use
+- The state of relevant options (e.g., `CC_DEBUG`, `CC_WARNINGS`)
+
+To suppress all progress output and show only compiler diagnostics:
+
+```bash
+make VERBOSE=
+```
